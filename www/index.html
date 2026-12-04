@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Print Shop POS</title>
+<script src="xlsx.min.js"></script><script src="qr.min.js"></script><script src="barcode.min.js"></script>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--tx:#14181f;--mut:#6b7280;--br:#e3e6ea;--ac:#0f6fde;--act:#fff;--ok:#12864a;--bad:#c93232;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1115;--card:#1a1d24;--tx:#eef0f3;--mut:#9aa3b0;--br:#2b303a;--ac:#4a9bff;--act:#06121f;--ok:#3ac47d;--bad:#ff6b6b}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column}
+header{padding:12px 16px;font-weight:700;font-size:18px;display:flex;justify-content:space-between;align-items:center}
+header small{font-weight:500;color:var(--mut);font-size:12px}
+main{flex:1;overflow-y:auto;padding:0 12px 90px}
+nav{display:flex;border-top:1px solid var(--br);background:var(--card)}
+nav button{flex:1;padding:12px 4px;border:0;background:none;color:var(--mut);font:600 13px inherit;font-family:inherit}
+nav button.on{color:var(--ac)}
+input,select,button{font-family:inherit;font-size:15px}
+input,select{width:100%;padding:10px 12px;border:1px solid var(--br);border-radius:10px;background:var(--card);color:var(--tx)}
+.btn{padding:11px 16px;border:0;border-radius:10px;background:var(--ac);color:var(--act);font-weight:700}
+.btn.sec{background:var(--card);color:var(--tx);border:1px solid var(--br)}
+.btn.bad{background:var(--bad);color:#fff}
+.chips{display:flex;gap:8px;margin:10px 0;overflow-x:auto}
+.chip{padding:7px 14px;border-radius:99px;border:1px solid var(--br);background:var(--card);color:var(--tx);white-space:nowrap}
+.chip.on{background:var(--ac);color:var(--act);border-color:var(--ac)}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.item{background:var(--card);border:1px solid var(--br);border-radius:12px;padding:12px;text-align:left;color:var(--tx)}
+.item b{display:block}.item span{color:var(--mut);font-size:12px}.item em{display:block;margin-top:6px;font-style:normal;font-weight:700;color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--br);border-radius:12px;padding:12px;margin:10px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--br)}
+.row:last-child{border:0}
+.q{display:flex;align-items:center;gap:8px}.q button{width:32px;height:32px;border-radius:8px;border:1px solid var(--br);background:var(--card);color:var(--tx);font-size:18px}
+.q input{width:64px;text-align:center;padding:6px}
+.bar{position:fixed;left:12px;right:12px;bottom:calc(64px + env(safe-area-inset-bottom,0px));background:var(--ac);color:var(--act);border:0;border-radius:14px;padding:14px 16px;font-weight:700;display:flex;justify-content:space-between;width:calc(100% - 24px)}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;z-index:5}
+.sheet>div{background:var(--bg);width:100%;max-height:90%;overflow:auto;border-radius:18px 18px 0 0;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+.low{color:var(--bad);font-weight:700}.mut{color:var(--mut);font-size:13px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stats .card{margin:0}.stats b{font-size:20px;display:block}
+pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,Menlo,monospace;background:var(--card);padding:12px;border-radius:10px;border:1px solid var(--br)}
+table{border-collapse:collapse;font-size:12px}td,th{border:1px solid var(--br);padding:4px 8px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mi{width:64px;padding:4px 6px}.cw svg{width:100%;max-width:260px;height:auto}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(120px + env(safe-area-inset-bottom,0px));background:var(--tx);color:var(--bg);padding:12px 16px;border-radius:12px;z-index:9;text-align:center}
+</style>
+</head>
+<body>
+<header>Print Shop POS <small id="day"></small></header>
+<main id="m"></main>
+<nav id="nav"></nav>
+<div id="ov"></div>
+<script>
+const P=n=>(cfg.cur||"")+(+n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
+const E=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+[["XLSX","xlsx/0.18.5/xlsx.full.min.js"],["qrcode","qrcode-generator/1.4.4/qrcode.min.js"],["JsBarcode","jsbarcode/3.11.6/JsBarcode.all.min.js"]].forEach(([g,p])=>{if(!window[g]){const x=document.createElement("script");x.src="https://cdnjs.cloudflare.com/ajax/libs/"+p;document.head.appendChild(x)}});
+let items=[],sales=[],cart={},tab="sell",flt="all",q="",msg="",cust="",pl=[],cfg={shop:"PRINT SHOP",addr:"",foot:"Thank you!",cur:"₱",low:5,pr:"",prn:"",cols:32,copies:1,auto:false,feed:4,cut:false,elec:0,labor:0,hrs:208,waste:5,mg:30,qrtxt:"",rqr:false,rbar:false,no:0};
+try{items=JSON.parse(localStorage.getItem("pp_items")||"[]");sales=JSON.parse(localStorage.getItem("pp_sales")||"[]");Object.assign(cfg,JSON.parse(localStorage.getItem("pp_cfg")||"{}"))}catch(e){}
+if(!items.length)items=[
+{id:1,type:"service",name:"Print B&W (A4)",unit:"page",price:2,stock:null,rec:[{m:5,q:1},{m:7,q:0.1}],mins:0.1},
+{id:2,type:"service",name:"Print Color (A4)",unit:"page",price:10,stock:null},
+{id:3,type:"service",name:"Photocopy",unit:"page",price:2,stock:null},
+{id:4,type:"service",name:"Lamination (ID size)",unit:"pc",price:20,stock:null},
+{id:5,type:"material",name:"Short Bond Paper",unit:"ream",price:220,stock:12,cost:180,pack:500},
+{id:6,type:"material",name:"Ballpen",unit:"pc",price:10,stock:40,cost:6,pack:1},
+{id:7,type:"material",name:"Black Ink (100ml)",unit:"bottle",price:350,stock:5,cost:300,pack:100}];
+const save=()=>{try{localStorage.setItem("pp_items",JSON.stringify(items));localStorage.setItem("pp_sales",JSON.stringify(sales));localStorage.setItem("pp_cfg",JSON.stringify(cfg))}catch(e){}};
+document.getElementById("day").textContent=new Date().toLocaleDateString("en-PH",{weekday:"short",month:"short",day:"numeric"});
+const tabs=[["sell","Sell"],["cat","Items"],["sales","Sales"],["stock","Stock"],["more","More"]];
+function nav(){document.getElementById("nav").innerHTML=tabs.map(t=>`<button class="${tab==t[0]?"on":""}" onclick="tab='${t[0]}';msg='';render()">${t[1]}</button>`).join("")}
+const cartLines=()=>Object.entries(cart).map(([id,qty])=>({it:items.find(i=>i.id==id),qty})).filter(l=>l.it&&l.qty>0);
+const cartTotal=()=>cartLines().reduce((s,l)=>s+l.it.price*l.qty,0);
+function render(){nav();const m=document.getElementById("m");
+if(tab=="sell")m.innerHTML=sellView();else if(tab=="cat")m.innerHTML=catView();else if(tab=="sales")m.innerHTML=salesView();else if(tab=="stock")m.innerHTML=stockView();else m.innerHTML=moreView();}
+function sellView(){
+const list=items.filter(i=>(flt=="all"||i.type==flt)&&i.name.toLowerCase().includes(q.toLowerCase()));
+const n=cartLines().reduce((s,l)=>s+l.qty,0);
+return `<input placeholder="Search items…" value="${E(q)}" oninput="q=this.value;keepFocus()" id="srch">
+<div class="chips">${[["all","All"],["service","Services"],["material","Materials"]].map(c=>`<button class="chip ${flt==c[0]?"on":""}" onclick="flt='${c[0]}';render()">${c[1]}</button>`).join("")}</div>
+<div class="grid">${list.map(i=>`<button class="item" onclick="add(${i.id})"><b>${E(i.name)}</b><span>per ${E(i.unit)}${i.type=="material"?` · ${i.stock} left`:""}</span><em>${P(i.price)}</em></button>`).join("")||'<p class="mut">No items. Add some in the Items tab.</p>'}</div>
+${n?`<button class="bar" onclick="openCart()"><span>${n} in cart</span><span>${P(cartTotal())} ›</span></button>`:""}`}
+function keepFocus(){const p=document.getElementById("srch").selectionStart;render();const s=document.getElementById("srch");s.focus();s.setSelectionRange(p,p)}
+function add(id){cart[id]=(cart[id]||0)+1;render()}
+function openCart(){const L=cartLines();
+document.getElementById("ov").innerHTML=`<div class="sheet"><div>
+<div class="row"><b style="font-size:18px">Cart</b><button class="btn sec" onclick="closeO()">Close</button></div>
+${L.map(l=>`<div class="row"><div><b>${E(l.it.name)}</b><div class="mut">${P(l.it.price)} / ${E(l.it.unit)}</div></div>
+<div class="q"><button onclick="setQ(${l.it.id},${l.qty-1})">−</button><input type="number" inputmode="decimal" value="${l.qty}" onchange="setQ(${l.it.id},+this.value)"><button onclick="setQ(${l.it.id},${l.qty+1})">+</button></div></div>`).join("")}
+<input id="cust" placeholder="Customer name (optional)" value="${E(cust)}" oninput="cust=this.value" style="margin-top:12px"><div class="two" style="margin-top:8px"><div><div class="mut">Discount (${cfg.cur})</div><input id="disc" type="number" inputmode="decimal" value="0" oninput="calc()"></div>
+<div><div class="mut">Payment</div><select id="pay" onchange="calc()"><option>Cash</option><option>GCash</option><option>Maya</option><option>Bank</option><option>Credit</option></select></div></div>
+<div class="row"><span>Total</span><b id="tot" style="font-size:20px"></b></div>
+<div class="mut" style="margin-top:8px">Tap bills to add them up</div><div class="chips" style="flex-wrap:wrap">${[5,10,20,50,100,500,1000].map(v=>`<button class="chip" onclick="tapAmt(${v})">${v}</button>`).join("")}<button class="chip" onclick="tapAmt(0)">Exact</button><button class="chip" onclick="tapAmt(-1)">Clear</button></div><div class="two"><div><div class="mut">Amount received</div><input id="rec" type="number" inputmode="decimal" oninput="calc()"></div>
+<div><div class="mut">Change</div><div id="chg" style="padding:10px 0;font-weight:700"></div></div></div>
+${cfg.qrtxt?'<button class="btn sec" style="width:100%;margin-top:10px" onclick="payQR()">Show / hide payment QR</button><div id="pq"></div>':""}<button class="btn" style="width:100%;margin-top:14px;padding:14px" onclick="checkout()">Complete sale</button>
+<p id="err" class="low"></p></div></div>`;calc()}
+function setQ(id,v){if(v<=0)delete cart[id];else cart[id]=v;if(cartLines().length){openCart()}else closeO();render()}
+function closeO(){document.getElementById("ov").innerHTML="";render()}
+function calc(){const t=Math.max(0,cartTotal()-(+document.getElementById("disc").value||0));document.getElementById("tot").textContent=P(t);const r=+document.getElementById("rec").value||0;document.getElementById("chg").textContent=document.getElementById("pay").value=="Credit"?"Balance "+P(Math.max(0,t-r)):r?P(Math.max(0,r-t)):"—"}
+function checkout(){const L=cartLines(),d=+document.getElementById("disc").value||0,t=Math.max(0,cartTotal()-d),r=+document.getElementById("rec").value||t,pay=document.getElementById("pay").value;
+const need={};L.forEach(l=>{if(l.it.type=="material")need[l.it.id]=(need[l.it.id]||0)+l.qty;else(l.it.rec||[]).forEach(r=>{const x=mat(r.m);if(x)need[x.id]=(need[x.id]||0)+r.q*l.qty*(1+wp(l.it))/(+x.pack||1)})});
+for(const id in need){const x=mat(id);if(x&&x.stock<need[id]-1e-9){document.getElementById("err").textContent="Not enough stock: "+x.name;return}}
+const cr=pay=="Credit",paid=cr?Math.min(+document.getElementById("rec").value||0,t):t;
+if(cr&&!cust.trim()){document.getElementById("err").textContent="Enter the customer name for credit.";return}
+if(!cr&&r<t){document.getElementById("err").textContent="Amount received is less than total.";return}
+for(const id in need){const x=mat(id);if(x)x.stock=+(x.stock-need[id]).toFixed(4)}
+const s={id:Date.now(),t:new Date().toISOString(),lines:L.map(l=>({n:l.it.name,u:l.it.unit,p:l.it.price,q:l.qty,c:ucost(l.it)})),disc:d,total:t,pay,recv:cr?paid:r,no:++cfg.no,cost:L.reduce((a,l)=>a+ucost(l.it)*l.qty,0),paid:cr?paid:t,bal:cr?+(t-paid).toFixed(2):0,pays:cr&&paid?[{t:new Date().toISOString(),a:paid}]:[]};
+s.cust=cust.trim();cust="";sales.unshift(s);save();cart={};showReceipt(s,true);if(cfg.auto)printSale(s)}
+function receiptText(s){const w=cfg.cols||32,pad=(a,b)=>a+" ".repeat(Math.max(1,w-a.length-b.length))+b;
+return [cfg.shop,cfg.addr||null,new Date(s.t).toLocaleString("en-PH"),s.cust?"Cust: "+s.cust:null,s.no?"Receipt #"+String(s.no).padStart(6,"0"):null,"-".repeat(w),
+...s.lines.map(l=>pad(`${l.q} ${l.n}`.slice(0,w-10),(l.p*l.q).toFixed(2))),
+"-".repeat(w),s.disc?pad("Discount","-"+s.disc.toFixed(2)):null,pad("TOTAL",s.total.toFixed(2)),pad(s.pay=="Credit"?"Paid now":s.pay,s.recv.toFixed(2)),s.bal>0?pad("BALANCE (credit)",s.bal.toFixed(2)):pad("Change",(s.recv-s.total).toFixed(2)),"",cfg.foot].filter(x=>x!==null).join("\n")}
+function showReceipt(s,fresh){document.getElementById("ov").innerHTML=`<div class="sheet"><div><b style="font-size:18px">${fresh?"Sale complete ✓":"Receipt"}</b><pre style="margin-top:10px">${E(receiptText(s))}</pre><p class="mut">Cost ${P4(s.cost||0)} · Profit ${P(s.total-(s.cost||0))}${s.bal>0?" · Balance "+P(s.bal):""}</p>
+<button class="btn" style="width:100%;margin-bottom:8px" onclick="printSale(${s.id})">🖨 Print 58mm receipt</button><button class="btn sec" style="width:100%" onclick="closeO()">${fresh?"New sale":"Close"}</button></div></div>`;render()}
+function catView(){
+return `<div class="card"><b>Import from Excel</b>
+<p class="mut">Upload an .xlsx, .xls or .csv with these column headers in row 1:</p>
+<div style="overflow-x:auto"><table><tr><th>Type</th><th>Name</th><th>Unit</th><th>Price</th><th>Stock</th></tr>
+<tr><td>Service</td><td>Print Color A4</td><td>page</td><td>10</td><td></td></tr>
+<tr><td>Material</td><td>Photo Paper</td><td>pack</td><td>180</td><td>15</td></tr></table></div>
+<p class="mut">Type is Service or Material. Stock, Cost and Pack (pieces per unit) are for materials only and optional. Items with the same name are updated; new names are added.</p>
+<input type="file" id="xf" accept=".xlsx,.xls,.csv" onchange="importX(this.files[0])">
+${msg?`<p style="color:var(--ok);font-weight:600">${E(msg)}</p>`:""}</div>
+<div class="card"><b>Add item</b><div class="two" style="margin-top:8px">
+<select id="nt"><option value="service">Service</option><option value="material">Material</option></select>
+<input id="nn" placeholder="Name"><input id="nu" placeholder="Unit (page, pc…)"><input id="np" type="number" inputmode="decimal" placeholder="Price">
+<input id="ns" type="number" inputmode="decimal" placeholder="Stock (materials)"><input id="nc" type="number" inputmode="decimal" placeholder="Cost (materials)"><input id="nk" type="number" inputmode="decimal" placeholder="Pieces per unit"><button class="btn" onclick="addItem()">Add</button></div></div>
+<div class="card"><b>${items.length} items</b>${items.map(i=>`<div class="row"><div><b>${E(i.name)}</b><div class="mut">${i.type} · ${E(i.unit)}${i.type=="service"?` · cost ${P4(ucost(i))}`:` · cost <input class="mi" type="number" inputmode="decimal" value="${i.cost||0}" onchange="mat(${i.id}).cost=+this.value;save()"> per <input class="mi" type="number" inputmode="decimal" value="${i.pack||1}" onchange="mat(${i.id}).pack=+this.value||1;save()"> pcs`}</div>${i.type=="service"?`<button class="chip" onclick="openCost(${i.id})">Costing</button>`:""}</div>
+<div class="q"><input type="number" inputmode="decimal" value="${i.price}" onchange="items.find(x=>x.id==${i.id}).price=+this.value;save()" style="width:80px">
+<button onclick="delItem(${i.id})" style="color:var(--bad)">×</button></div></div>`).join("")}</div>`}
+function addItem(){const g=i=>document.getElementById(i).value.trim(),t=g("nt"),n=g("nn");if(!n)return;
+items.push({id:Date.now(),type:t,name:n,unit:g("nu")||"pc",price:+g("np")||0,stock:t=="material"?(+g("ns")||0):null,cost:t=="material"?(+g("nc")||0):0,pack:+g("nk")||1,rec:[]});save();msg="";render()}
+function delItem(id){items=items.filter(i=>i.id!=id);delete cart[id];save();render()}
+function importX(f){if(!f)return;const r=new FileReader();
+r.onload=e=>{try{const wb=XLSX.read(e.target.result,{type:"array"}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:""});let a=0,u=0,sk=0;
+rows.forEach(o=>{const k={};Object.keys(o).forEach(h=>k[h.toString().trim().toLowerCase()]=o[h]);
+const name=String(k.name||k.item||"").trim();if(!name){sk++;return}
+const type=/serv/i.test(k.type)?"service":"material",price=parseFloat(k.price)||0,unit=String(k.unit||"pc").trim(),stock=type=="material"?(parseFloat(k.stock)||0):null,x={};if(k.cost>=0&&k.cost!=="")x.cost=+k.cost;if(k.pack>0)x.pack=+k.pack;
+const ex=items.find(i=>i.name.toLowerCase()==name.toLowerCase());
+if(ex){Object.assign(ex,{type,unit,price,stock},x);u++}else{items.push({id:Date.now()+a+u+sk+Math.random(),type,name,unit,price,stock,cost:0,pack:1,rec:[],...x});a++}});
+save();msg=`Imported: ${a} added, ${u} updated${sk?`, ${sk} skipped`:""}.`}catch(err){msg="Could not read that file."}render()};
+r.readAsArrayBuffer(f)}
+function salesViewOld(){const td=new Date().toDateString(),ts=sales.filter(s=>new Date(s.t).toDateString()==td);
+const sum=a=>a.reduce((x,s)=>x+s.total,0);
+return `<div class="stats"><div class="card"><span class="mut">Today</span><b>${P(sum(ts))}</b><span class="mut">${ts.length} sales</span></div>
+<div class="card"><span class="mut">All time</span><b>${P(sum(sales))}</b><span class="mut">${sales.length} sales</span></div></div>
+<div class="card">${sales.slice(0,50).map(s=>`<div class="row" onclick="showReceipt(sales.find(x=>x.id==${s.id}))"><div><b>${P(s.total)}</b><div class="mut">${new Date(s.t).toLocaleString("en-PH",{dateStyle:"short",timeStyle:"short"})} · ${E(s.pay)}</div></div><span class="mut">${s.lines.length} item${s.lines.length>1?"s":""} ›</span></div>`).join("")||'<p class="mut">No sales yet.</p>'}</div>`}
+function stockView(){const m=items.filter(i=>i.type=="material");
+return `<div class="card"><b>Materials stock</b>${m.map(i=>`<div class="row"><div><b>${E(i.name)}</b><div class="mut">${E(i.unit)}</div></div>
+<div class="q ${i.stock<=cfg.low?"low":""}"><button onclick="adj(${i.id},-1)">−</button><input type="number" inputmode="decimal" value="${i.stock}" onchange="items.find(x=>x.id==${i.id}).stock=+this.value;save();render()"><button onclick="adj(${i.id},1)">+</button></div></div>`).join("")||'<p class="mut">No materials yet.</p>'}
+<p class="mut">Red = ${cfg.low} or fewer left. Stock goes down automatically on each sale.</p></div>`}
+function adj(id,d){const i=items.find(x=>x.id==id);i.stock=Math.max(0,i.stock+d);save();render()}
+const native=()=>!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
+function note(t){msg=t;render()}
+async function saveFile(name,data,b64){try{
+if(native()){const r=await Capacitor.Plugins.Filesystem.writeFile(b64?{path:name,data,directory:"CACHE"}:{path:name,data,directory:"CACHE",encoding:"utf8"});await Capacitor.Plugins.Share.share({title:name,files:[r.uri]})}
+else{const a=document.createElement("a");a.href=b64?"data:application/octet-stream;base64,"+data:"data:text/plain;charset=utf-8,"+encodeURIComponent(data);a.download=name;a.click()}
+note("Done: "+name)}catch(e){note("Could not save the file.")}}
+function xl(name,rows,sh){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),sh);saveFile(name,XLSX.write(wb,{type:"base64",bookType:"xlsx"}),1)}
+const exItems=()=>xl("items.xlsx",items.map(i=>({Type:i.type=="service"?"Service":"Material",Name:i.name,Unit:i.unit,Price:i.price,Stock:i.stock??""})),"Items");
+const exTpl=()=>xl("import-template.xlsx",[{Type:"Service",Name:"Print Color A4",Unit:"page",Price:10,Stock:""},{Type:"Material",Name:"Photo Paper",Unit:"pack",Price:180,Stock:15,Cost:120,Pack:20}],"Items");
+function exSales(){const r=[];sales.forEach(s=>s.lines.forEach(l=>r.push({Date:new Date(s.t).toLocaleString("en-PH"),Customer:s.cust||"",Item:l.n,Unit:l.u,Price:l.p,Qty:l.q,LineTotal:l.p*l.q,SaleDiscount:s.disc,SaleTotal:s.total,Payment:s.pay})));xl("sales.xlsx",r,"Sales")}
+const snap=()=>JSON.stringify({v:1,items,sales,cfg});
+function bkShare(){try{localStorage.setItem("pp_lbk",new Date().toLocaleDateString("en-PH"))}catch(e){}saveFile("printpos-backup-"+new Date().toISOString().slice(0,10)+".json",snap())}
+function restore(f){if(!f)return;const r=new FileReader();r.onload=e=>{try{const d=JSON.parse(e.target.result);if(!Array.isArray(d.items))throw 0;items=d.items;sales=d.sales||[];Object.assign(cfg,d.cfg||{});save();note("Backup restored.")}catch(x){note("Not a valid backup file.")}};r.readAsText(f)}
+function escpos(s){const enc=t=>Array.from(t.replace(/₱/g,"P").replace(/[^\S\n]/g," ")).map(c=>c.charCodeAt(0)<128?c.charCodeAt(0):63);
+const L=receiptText(s).split("\n"),hn=cfg.addr?3:2,b=[27,64,27,97,1,27,69,1,29,33,1,...enc(L[0]),10,29,33,0,27,69,0,...enc(L.slice(1,hn).join("\n")),10,27,97,0,...enc(L.slice(hn,-1).join("\n")),10,27,97,1,...enc(L[L.length-1]),10,...(cfg.rqr&&cfg.qrtxt?qrB(cfg.qrtxt):[]),...(cfg.rbar&&s.no?bcB(String(s.no).padStart(6,"0")):[]),27,100,cfg.feed??4,...(cfg.cut?[29,86,66,0]:[])];
+return btoa(String.fromCharCode(...Array((cfg.copies|0)||1).fill(b).flat()))}
+const P4=n=>{let s=(+n||0).toFixed(4);s=s.replace(/0{1,2}$/,"");return(cfg.cur||"")+s};
+const mat=id=>items.find(x=>x.id==id);
+const wp=i=>((i.waste??cfg.waste)||0)/100;
+function cb(i){const m=(i.rec||[]).reduce((s,r)=>{const x=mat(r.m);return s+(x?(+x.cost||0)/(+x.pack||1)*r.q:0)},0),oh=((+cfg.elec||0)+(+cfg.labor||0))/(+cfg.hrs||1)/60*(+i.mins||0),w=(m+oh)*wp(i);return{m,oh,w,t:m+oh+w}}
+const ucost=i=>i.type=="service"?cb(i).t:(+i.cost||0);
+const sug=i=>Math.ceil(ucost(i)*(1+(+cfg.mg||0)/100)*100)/100;
+const ENC=t=>Array.from(String(t).replace(/₱/g,"P").replace(/[^\S\n]/g," ")).map(c=>c.charCodeAt(0)<128?c.charCodeAt(0):63);
+const b64=a=>btoa(String.fromCharCode(...a));
+function qrB(t){const d=ENC(t),n=d.length+3;return[27,97,1,29,40,107,4,0,49,65,50,0,29,40,107,3,0,49,67,6,29,40,107,3,0,49,69,49,29,40,107,n&255,n>>8,49,80,48,...d,29,40,107,3,0,49,81,48,10]}
+function bcB(t){const d=ENC(t);return[27,97,1,29,104,60,29,119,2,29,72,2,29,107,73,d.length+2,123,66,...d,10]}
+let sv="sum",pd="today",ct="",ck="qr";
+function tapAmt(v){const e=document.getElementById("rec");e.value=v==0?Math.max(0,cartTotal()-(+document.getElementById("disc").value||0)):v<0?"":(+e.value||0)+v;calc()}
+function payQR(){try{const o=qrcode(0,"M");o.addData(cfg.qrtxt);o.make();const e=document.getElementById("pq");e.innerHTML=e.innerHTML?"":'<div class="cw" style="background:#fff;padding:8px;border-radius:12px;margin:8px auto;max-width:260px">'+o.createSvgTag({cellSize:4,margin:1,scalable:true})+'</div>'}catch(e){toast("QR library not loaded.")}}
+function showCode(t,k){if(!t){toast("Enter some text first.");return}ct=t;ck=k;let h="";
+try{if(k=="qr"){const o=qrcode(0,"M");o.addData(t);o.make();h=o.createSvgTag({cellSize:4,margin:2,scalable:true})}else{const s=document.createElementNS("http://www.w3.org/2000/svg","svg");JsBarcode(s,t,{format:"CODE128",displayValue:true,height:70});h=s.outerHTML}}catch(e){toast("Could not make that code.");return}
+document.getElementById("ov").innerHTML=`<div class="sheet"><div><div class="cw" style="background:#fff;padding:12px;border-radius:12px;text-align:center;max-width:300px;margin:0 auto">${h}</div><p class="mut" style="text-align:center">${E(t)}</p><button class="btn" style="width:100%;margin-bottom:8px" onclick="printCode()">🖨 Print</button><button class="btn sec" style="width:100%" onclick="closeO()">Close</button></div></div>`}
+async function printCode(){if(!native()){toast("Printing works in the installed APK.");return}if(!cfg.pr){toast("Choose your printer in More first.");return}
+try{await Capacitor.Plugins.BtPrinter.print({address:cfg.pr,data:b64([27,64,27,97,1,...ENC(ct.slice(0,32)),10,...(ck=="qr"?qrB(ct):bcB(ct)),27,100,cfg.feed??4])});toast("Printed ✓")}catch(e){toast("Print failed: "+(e.message||e))}}
+function addMat(id){const v=document.getElementById("cm").value;if(!v){toast("Add a material in Items first.");return}(mat(id).rec=mat(id).rec||[]).push({m:+v,q:1});save();openCost(id)}
+function openCost(id){const i=mat(id),b=cb(i),sg=sug(i),ms=items.filter(x=>x.type=="material");
+document.getElementById("ov").innerHTML=`<div class="sheet"><div><div class="row"><b style="font-size:18px">Costing: ${E(i.name)}</b><button class="btn sec" onclick="closeO()">Done</button></div>
+<p class="mut">Materials used for 1 ${E(i.unit)}. Quantity is in pieces (1 sheet, 0.1 ml of ink). Material cost per piece = its cost divided by pieces per unit.</p>
+${(i.rec||[]).map((r,k)=>{const x=mat(r.m);return `<div class="row"><div><b>${E(x?x.name:"(deleted)")}</b><div class="mut">${P4(x?(+x.cost||0)/(+x.pack||1)*r.q:0)}</div></div><div class="q"><input type="number" inputmode="decimal" value="${r.q}" onchange="mat(${id}).rec[${k}].q=+this.value;save();openCost(${id})"><button onclick="mat(${id}).rec.splice(${k},1);save();openCost(${id})">×</button></div></div>`}).join("")}
+<div class="two" style="margin-top:8px"><select id="cm">${ms.map(x=>`<option value="${x.id}">${E(x.name)}</option>`).join("")}</select><button class="btn sec" onclick="addMat(${id})">+ Add material</button></div>
+<div class="two" style="margin-top:12px"><label class="mut">Minutes per ${E(i.unit)}<input type="number" inputmode="decimal" value="${i.mins||0}" onchange="mat(${id}).mins=+this.value;save();openCost(${id})"></label><label class="mut">Waste % (blank = ${cfg.waste}%)<input type="number" inputmode="decimal" value="${i.waste??""}" onchange="mat(${id}).waste=this.value===''?undefined:+this.value;save();openCost(${id})"></label></div>
+<div class="card"><div class="row"><span>Materials</span><span>${P4(b.m)}</span></div><div class="row"><span>Electricity + labor</span><span>${P4(b.oh)}</span></div><div class="row"><span>Waste (${(wp(i)*100).toFixed(0)}%)</span><span>${P4(b.w)}</span></div><div class="row"><b>Cost per ${E(i.unit)}</b><b>${P4(b.t)}</b></div><div class="row"><span>Suggested price (+${cfg.mg}%)</span><b>${P(sg)}</b></div><div class="row"><span>Your price</span><span>${P(i.price)}</span></div><div class="row"><span>Profit per ${E(i.unit)}</span><b style="color:${i.price>=b.t?"var(--ok)":"var(--bad)"}">${P4(i.price-b.t)}</b></div><button class="btn" style="width:100%;margin-top:8px" onclick="mat(${id}).price=${sg};save();openCost(${id})">Use suggested price</button></div></div></div>`}
+function inP(s){const d=new Date(s.t),n=new Date();if(pd=="all")return true;if(pd=="today")return d.toDateString()==n.toDateString();return n-d<(pd=="week"?7:30)*864e5}
+function payCr(id){const s=sales.find(x=>x.id==id),a=Math.min(+document.getElementById("pa"+id).value||s.bal,s.bal);s.bal=+(s.bal-a).toFixed(2);s.paid=(s.paid||0)+a;(s.pays=s.pays||[]).push({t:new Date().toISOString(),a});save();toast("Payment received: "+P(a));render()}
+function salesView(){let h=`<div class="chips">${[["sum","Summary"],["hist","History"],["cr","Credit"]].map(c=>`<button class="chip ${sv==c[0]?"on":""}" onclick="sv='${c[0]}';render()">${c[1]}</button>`).join("")}</div>`;
+if(sv=="sum"){const a=sales.filter(inP),rev=a.reduce((x,s)=>x+s.total,0),cost=a.reduce((x,s)=>x+(s.cost||0),0),owed=sales.reduce((x,s)=>x+(s.bal||0),0),top={};
+a.forEach(s=>s.lines.forEach(l=>{top[l.n]=top[l.n]||{q:0,r:0};top[l.n].q+=l.q;top[l.n].r+=l.p*l.q}));
+h+=`<div class="chips">${[["today","Today"],["week","7 days"],["month","30 days"],["all","All"]].map(c=>`<button class="chip ${pd==c[0]?"on":""}" onclick="pd='${c[0]}';render()">${c[1]}</button>`).join("")}</div>
+<div class="stats"><div class="card"><span class="mut">Sales</span><b>${P(rev)}</b><span class="mut">${a.length} transactions</span></div><div class="card"><span class="mut">Cost</span><b>${P(cost)}</b></div><div class="card"><span class="mut">Profit</span><b style="color:var(--ok)">${P(rev-cost)}</b><span class="mut">${rev?Math.round((rev-cost)/rev*100):0}% margin</span></div><div class="card"><span class="mut">Unpaid credit</span><b>${P(owed)}</b></div></div>
+<div class="card"><b>Top items</b>${Object.entries(top).sort((x,y)=>y[1].r-x[1].r).slice(0,8).map(([n,v])=>`<div class="row"><span>${E(n)} ×${+v.q.toFixed(2)}</span><b>${P(v.r)}</b></div>`).join("")||'<p class="mut">No sales in this period.</p>'}</div>`}
+else if(sv=="hist"){h+=`<div class="card">${sales.slice(0,60).map(s=>`<div class="row" onclick="showReceipt(sales.find(x=>x.id==${s.id}))"><div><b>${P(s.total)}</b>${s.bal>0?` <span class="low">owes ${P(s.bal)}</span>`:""}<div class="mut">${new Date(s.t).toLocaleString("en-PH",{dateStyle:"short",timeStyle:"short"})} · ${E(s.pay)}${s.cust?" · "+E(s.cust):""}</div></div><span class="mut">›</span></div>`).join("")||'<p class="mut">No sales yet.</p>'}</div>`}
+else{const by={};sales.filter(s=>s.bal>0).forEach(s=>{const n=s.cust||"(no name)";(by[n]=by[n]||[]).push(s)});
+h+=Object.entries(by).map(([n,L])=>`<div class="card"><div class="row"><b>${E(n)}</b><b>${P(L.reduce((x,s)=>x+s.bal,0))}</b></div>${L.map(s=>`<div class="row"><div><div>${new Date(s.t).toLocaleDateString("en-PH")} · ${P(s.total)}</div><div class="mut">owes ${P(s.bal)}</div></div><div style="display:flex;gap:6px"><input type="number" inputmode="decimal" id="pa${s.id}" placeholder="${s.bal}" style="width:90px"><button class="btn" onclick="payCr(${s.id})">Pay</button></div></div>`).join("")}</div>`).join("")||'<p class="mut">No unpaid credit.</p>'}
+return h}
+function toast(t){const d=document.createElement("div");d.className="toast";d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3500)}
+async function printSale(id){const s=typeof id=="object"?id:sales.find(x=>x.id==id);if(!s)return;
+if(!native()){toast("Printing works in the installed APK.");return}
+if(!cfg.pr){tab="more";closeO();toast("Choose your printer first.");return}
+try{await Capacitor.Plugins.BtPrinter.print({address:cfg.pr,data:escpos(s)});toast("Printed ✓")}catch(e){toast("Print failed: "+(e.message||e)+" Check the printer is on and paired.")}}
+async function findPr(){if(!native()){toast("Open the installed app to find printers.");return}
+try{const r=await Capacitor.Plugins.BtPrinter.list();pl=r.devices||[];if(!pl.length)toast("No paired printers. Pair it in Android Bluetooth settings first.");render()}catch(e){toast("Bluetooth: "+(e.message||e))}}
+const fld=(l,k,t)=>`<label class="mut">${l}<input type="${t||"text"}" value="${E(cfg[k])}" onchange="cfg['${k}']=${t=="number"?"+this.value":"this.value"};save()" style="margin-top:4px"></label>`;
+const sel=(l,k,o)=>`<label class="mut">${l}<select onchange="cfg['${k}']=JSON.parse(this.value);save();render()" style="margin-top:4px">${o.map(x=>`<option value='${JSON.stringify(x[0])}' ${cfg[k]===x[0]?"selected":""}>${x[1]}</option>`).join("")}</select></label>`;
+const printTest=()=>printSale({t:new Date().toISOString(),cust:"",lines:[{n:"Test print",u:"pc",p:10,q:2}],disc:0,total:20,pay:"Cash",recv:20});
+function moreView(){let lb="never";try{lb=localStorage.getItem("pp_lbk")||"never"}catch(e){}
+return `${msg?`<p style="color:var(--ok);font-weight:600">${E(msg)}</p>`:""}
+<div class="card"><b>Shop setup</b><div style="display:grid;gap:8px;margin-top:8px">${fld("Shop name","shop")}${fld("Address / phone on receipt","addr")}${fld("Receipt footer message","foot")}<div class="two">${fld("Currency symbol","cur")}${fld("Low-stock alert at","low","number")}</div></div></div>
+<div class="card"><b>Costing setup</b><p class="mut">Used to work out the real cost of each service. Working hours = hours your shop runs per month (26 days x 8 hours = 208).</p><div style="display:grid;gap:8px">${fld("Electricity cost per month","elec","number")}${fld("Labor cost per month","labor","number")}<div class="two">${fld("Working hours per month","hrs","number")}${fld("Waste % (spoilage)","waste","number")}</div>${fld("Profit margin % (for suggested price)","mg","number")}</div></div>
+<div class="card"><b>QR and barcode</b><p class="mut">Make a QR or barcode for any text, then show or print it.</p><input id="ctx" placeholder="Text or number" style="margin-bottom:8px"><div class="two"><button class="btn sec" onclick="showCode(document.getElementById('ctx').value,'qr')">QR code</button><button class="btn sec" onclick="showCode(document.getElementById('ctx').value,'bar')">Barcode</button></div><div style="display:grid;gap:8px;margin-top:12px">${fld("Payment QR text (paste what a scanner reads from your GCash/Maya QR)","qrtxt")}${sel("Print payment QR on receipts","rqr",[[false,"No"],[true,"Yes"]])}${sel("Print receipt barcode","rbar",[[false,"No"],[true,"Yes"]])}</div></div>
+<div class="card"><b>Printer setup (Bluetooth)</b><p class="mut">1) Turn the printer on and pair it in Android Bluetooth settings (PIN is usually 0000 or 1234). 2) Tap Find printers and choose it here. No other app is needed.</p><button class="btn sec" onclick="findPr()">Find printers</button>${pl.length?`<select style="margin-top:8px" onchange="const o=pl[this.value];if(!o)return;cfg.pr=o.address;cfg.prn=o.name;save();render()"><option value="">Choose printer…</option>${pl.map((d,i)=>`<option value="${i}" ${d.address==cfg.pr?"selected":""}>${E(d.name)}</option>`).join("")}</select>`:""}<p class="mut">Selected: ${E(cfg.prn||"none")}</p><div style="display:grid;gap:8px">${sel("Paper width","cols",[[32,"58mm"],[48,"80mm"]])}${sel("Print automatically after each sale","auto",[[false,"No, I tap Print"],[true,"Yes"]])}${sel("Copies","copies",[[1,"1"],[2,"2"],[3,"3"]])}${sel("Blank lines after receipt","feed",[[2,"2"],[4,"4"],[6,"6"],[8,"8"]])}${sel("Paper cutter (only if your printer has one)","cut",[[false,"Off"],[true,"On"]])}</div><button class="btn" style="margin-top:12px" onclick="printTest()">Test print</button></div>
+<div class="card"><b>Backup and restore</b><p class="mut">Last backup: ${E(lb)}. Save the file to Google Drive, WhatsApp or your Files app.</p><div class="two"><button class="btn" onclick="bkShare()">Back up now</button><label class="btn sec" style="display:block;text-align:center">Restore<input type="file" accept=".json" hidden onchange="restore(this.files[0])"></label></div></div>
+<div class="card"><b>Excel</b><div class="two" style="margin-top:8px"><button class="btn sec" onclick="exTpl()">Import template</button><button class="btn sec" onclick="exItems()">Export items</button><button class="btn sec" onclick="exSales()">Export sales</button></div></div>`}
+render();
+</script>
+</body>
+</html>

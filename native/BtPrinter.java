@@ -4,6 +4,9 @@ import android.Manifest;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothSocket;
+import android.content.Intent;
+import android.net.Uri;
+import android.provider.Settings;
 import android.os.Build;
 import android.util.Base64;
 import com.getcapacitor.JSArray;
@@ -41,10 +44,29 @@ public class BtPrinter extends Plugin {
     doPrint(call);
   }
 
+  @PluginMethod
+  public void perm(PluginCall call) {
+    if (needPerm()) { requestPermissionForAlias("bt", call, "permDone"); return; }
+    JSObject r = new JSObject();
+    r.put("granted", true);
+    call.resolve(r);
+  }
+
+  @PluginMethod
+  public void openSettings(PluginCall call) {
+    Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getContext().getPackageName(), null));
+    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    getContext().startActivity(i);
+    call.resolve();
+  }
+
   @PermissionCallback
   private void permDone(PluginCall call) {
-    if (getPermissionState("bt") != PermissionState.GRANTED) { call.reject("Bluetooth permission denied"); return; }
-    if ("list".equals(call.getMethodName())) doList(call); else doPrint(call);
+    boolean ok = getPermissionState("bt") == PermissionState.GRANTED;
+    String m = call.getMethodName();
+    if ("perm".equals(m)) { JSObject r = new JSObject(); r.put("granted", ok); call.resolve(r); return; }
+    if (!ok) { call.reject("Bluetooth permission denied. Open settings and allow Nearby devices."); return; }
+    if ("list".equals(m)) doList(call); else doPrint(call);
   }
 
   private void doList(PluginCall call) {
@@ -74,7 +96,6 @@ public class BtPrinter extends Plugin {
       BluetoothSocket s = null;
       try {
         BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
-        a.cancelDiscovery();
         s = a.getRemoteDevice(addr).createRfcommSocketToServiceRecord(SPP);
         s.connect();
         byte[] b = Base64.decode(data, Base64.DEFAULT);
@@ -87,7 +108,7 @@ public class BtPrinter extends Plugin {
         Thread.sleep(1200);
         call.resolve();
       } catch (Exception e) {
-        call.reject("Could not reach the printer. " + e.getMessage());
+        call.reject((e instanceof SecurityException ? "Bluetooth permission denied. " : "Could not reach the printer. ") + e.getMessage());
       } finally {
         try { if (s != null) s.close(); } catch (Exception ignore) {}
       }
